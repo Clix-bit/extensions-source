@@ -1,1 +1,35 @@
+name: Build Cg51Gallery Extension
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'extensions/zh/cg51gallery/**'
+      - '.github/workflows/build-extension.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build extension APK
+        run: ./gradlew :extensions:zh:cg51gallery:assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cg51gallery-debug-apk
+          path: extensions/zh/cg51gallery/build/outputs/apk/debug/*.apk
 
