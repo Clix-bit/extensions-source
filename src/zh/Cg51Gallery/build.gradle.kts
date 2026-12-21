@@ -1,21 +1,13 @@
-import io.github.keiyoushi.gradle.api.ContentWarning
-
 plugins {
-    alias(kei.plugins.extension)
+    id("com.android.application")
+    id("kotlin-android")
 }
 
-keiyoushi {
-    name = "Cg51Gallery"
-    versionCode = 1
-    contentWarning = ContentWarning.NSFW
-
-    source {
-        name = "51吃瓜圖庫"
-        lang = "zh"
-        baseUrl {
-            mirrors(
-                "https://51cg1.com",
-            )
-        }
-    }
+ext {
+    set("extName", "51吃瓜圖庫")
+    set("extClass", ".Cg51Gallery")
+    set("extVersionCode", 1)
+    set("isNsfw", true)
 }
+
+apply(from = "$rootDir/common.gradle")
