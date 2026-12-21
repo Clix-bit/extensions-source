@@ -5,7 +5,7 @@ on:
   push:
     branches: [ main ]
     paths:
-      - 'extensions/zh/cg51gallery/**'
+      - 'src/zh/cg51gallery/**'
       - '.github/workflows/build-extension.yml'
 
 jobs:
