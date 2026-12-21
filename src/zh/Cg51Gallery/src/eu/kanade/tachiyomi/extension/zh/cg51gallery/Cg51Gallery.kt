@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.extension.zh.cg51gallery
 
 import eu.kanade.tachiyomi.source.model.FilterList
+import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import keiyoushi.annotation.Source
@@ -13,11 +14,24 @@ import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.asJsoup
+import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 @Source
 abstract class Cg51Gallery : KeiSource() {
+
+    override val headers: Headers by lazy {
+        Headers.Builder()
+            .add("Referer", "$baseUrl/")
+            .add("Origin", baseUrl.trimEnd('/'))
+            .add(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
+                    "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
+            )
+            .build()
+    }
 
     override suspend fun getPopularMangaList(page: Int): MangasPage =
         fetchList(page)
@@ -51,7 +65,7 @@ abstract class Cg51Gallery : KeiSource() {
 
         val mangas = parsed.items.map { item ->
             SManga.create().apply {
-                this.url = item.url.removePrefix(baseUrl)
+                this.url = toRelativeUrl(item.url)
                 title = item.title
                 thumbnailUrl = item.coverUrl
             }
@@ -65,8 +79,9 @@ abstract class Cg51Gallery : KeiSource() {
         fetchDetails: Boolean,
         fetchChapters: Boolean,
     ): SMangaUpdate {
+        val articleUrl = absolute(manga.url)
         val detail = if (fetchDetails || fetchChapters) {
-            fetchDetail(absolute(manga.url))
+            fetchDetail(articleUrl)
         } else {
             null
         }
@@ -76,10 +91,15 @@ abstract class Cg51Gallery : KeiSource() {
                 url = manga.url
                 title = detail.title.ifBlank { manga.title }
                 thumbnailUrl = manga.thumbnailUrl?.takeIf { it.isNotBlank() } ?: detail.coverUrl
-                description = detail.tags.takeIf { it.isNotEmpty() }
+                val tagLine = detail.tags.takeIf { it.isNotEmpty() }
                     ?.joinToString(", ")
                     ?.let { "标签：$it" }
-                    ?: "51吃瓜图文/视频条目。"
+                val videoLine = detail.videoUrls.takeIf { it.isNotEmpty() }
+                    ?.mapIndexed { i, stream -> "HLS ${i + 1}: ${resolveMediaUrl(articleUrl, stream)}" }
+                    ?.joinToString("\n")
+                description = listOfNotNull(tagLine, videoLine)
+                    .joinToString("\n\n")
+                    .ifBlank { "51吃瓜图文/视频条目。" }
                 initialized = true
             }
         } else {
@@ -133,14 +153,16 @@ abstract class Cg51Gallery : KeiSource() {
         val videoIndex = rawUrl.substringAfter("#video=", missingDelimiterValue = "")
             .toIntOrNull()
         val cleanUrl = rawUrl.substringBefore("#video=")
-        val detail = fetchDetail(absolute(cleanUrl))
+        val articleUrl = absolute(cleanUrl)
+        val detail = fetchDetail(articleUrl)
 
         return if (videoIndex != null) {
             val streamUrl = detail.videoUrls.getOrNull(videoIndex) ?: return emptyList()
-            listOf(Page(0, imageUrl = streamUrl))
+            val resolvedStream = resolveMediaUrl(articleUrl, streamUrl)
+            listOf(Page(0, url = articleUrl, imageUrl = resolvedStream))
         } else {
             detail.imageUrls.mapIndexed { index, imageUrl ->
-                Page(index, imageUrl = imageUrl)
+                Page(index, url = articleUrl, imageUrl = resolveMediaUrl(articleUrl, imageUrl))
             }
         }
     }
@@ -149,17 +171,29 @@ abstract class Cg51Gallery : KeiSource() {
         absolute(manga.url)
 
     override fun getChapterUrl(chapter: SChapter): String =
-        absolute(chapter.url)
+        absolute(chapter.url.substringBefore("#video="))
 
     private suspend fun fetchDetail(url: String): Cg51Parser.ArticleDetail {
         val document = client.get(url, Fetch.DOCUMENT).asJsoup()
         return Cg51Parser.parseDetail(document.outerHtml(), url)
     }
 
+    private fun resolveMediaUrl(baseUrl: String, raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        val normalized = if (trimmed.startsWith("//")) "https:$trimmed" else trimmed
+        return runCatching { URI(baseUrl).resolve(normalized).toString() }.getOrDefault(normalized)
+    }
+
+    private fun toRelativeUrl(fullUrl: String): String = runCatching {
+        val u = fullUrl.toHttpUrl()
+        u.encodedPath + (u.encodedQuery?.let { "?$it" } ?: "")
+    }.getOrElse { fullUrl.removePrefix(baseUrl) }
+
     private fun absolute(pathOrUrl: String): String =
         if (pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")) {
             pathOrUrl
         } else {
-            baseUrl + pathOrUrl
+            baseUrl.trimEnd('/') + if (pathOrUrl.startsWith("/")) pathOrUrl else "/$pathOrUrl"
         }
 }
