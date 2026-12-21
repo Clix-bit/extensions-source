@@ -161,5 +161,5 @@ object Cg51Parser {
         return runCatching { URI(base).resolve(normalized).toString() }.getOrDefault("")
     }
 
-       private fun isHttpUrl(value: String): Boolean = value.startsWith("https://") || value.startsWith("http://")
-}
+    private fun isHttpUrl(value: String): Boolean = value.startsWith("https://") || value.startsWith("http://")
+    }
