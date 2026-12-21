@@ -22,15 +22,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 abstract class Cg51Gallery : KeiSource() {
 
     override val headers: Headers by lazy {
-        Headers.Builder()
-            .add("Referer", "$baseUrl/")
-            .add("Origin", baseUrl.trimEnd('/'))
-            .add(
-                "User-Agent",
-                "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
-                    "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
-            )
-            .build()
+        buildHeaders(referer = "$baseUrl/")
     }
 
     override suspend fun getPopularMangaList(page: Int): MangasPage =
@@ -67,7 +59,7 @@ abstract class Cg51Gallery : KeiSource() {
             SManga.create().apply {
                 this.url = toRelativeUrl(item.url)
                 title = item.title
-                thumbnailUrl = item.coverUrl
+                thumbnailUrl = sanitizeImageUrl(url, item.coverUrl)
             }
         }
         return MangasPage(mangas, parsed.hasNextPage)
@@ -90,12 +82,15 @@ abstract class Cg51Gallery : KeiSource() {
             SManga.create().apply {
                 url = manga.url
                 title = detail.title.ifBlank { manga.title }
-                thumbnailUrl = manga.thumbnailUrl?.takeIf { it.isNotBlank() } ?: detail.coverUrl
+                thumbnailUrl = manga.thumbnailUrl?.takeIf { it.isNotBlank() }
+                    ?: sanitizeImageUrl(articleUrl, detail.coverUrl)
                 val tagLine = detail.tags.takeIf { it.isNotEmpty() }
                     ?.joinToString(", ")
                     ?.let { "标签：$it" }
                 val videoLine = detail.videoUrls.takeIf { it.isNotEmpty() }
-                    ?.mapIndexed { i, stream -> "HLS ${i + 1}: ${resolveMediaUrl(articleUrl, stream)}" }
+                    ?.mapIndexed { i, stream ->
+                        "HLS ${i + 1}: ${resolveMediaUrl(articleUrl, stream)}"
+                    }
                     ?.joinToString("\n")
                 description = listOfNotNull(tagLine, videoLine)
                     .joinToString("\n\n")
@@ -135,12 +130,13 @@ abstract class Cg51Gallery : KeiSource() {
         if (!url.encodedPath.contains("/archives/")) return null
 
         val relative = url.encodedPath + (url.encodedQuery?.let { "?$it" } ?: "")
-        val detail = fetchDetail(url.toString())
+        val articleUrl = url.toString()
+        val detail = fetchDetail(articleUrl)
 
         return SManga.create().apply {
             this.url = relative
             title = detail.title
-            thumbnailUrl = detail.coverUrl
+            thumbnailUrl = sanitizeImageUrl(articleUrl, detail.coverUrl)
             description = detail.tags.takeIf { it.isNotEmpty() }
                 ?.joinToString(", ")
                 ?.let { "标签：$it" }
@@ -161,8 +157,12 @@ abstract class Cg51Gallery : KeiSource() {
             val resolvedStream = resolveMediaUrl(articleUrl, streamUrl)
             listOf(Page(0, url = articleUrl, imageUrl = resolvedStream))
         } else {
-            detail.imageUrls.mapIndexed { index, imageUrl ->
-                Page(index, url = articleUrl, imageUrl = resolveMediaUrl(articleUrl, imageUrl))
+            val images = detail.imageUrls
+                .mapNotNull { rawImage -> sanitizeImageUrl(articleUrl, rawImage) }
+                .distinct()
+
+            images.mapIndexed { index, imageUrl ->
+                Page(index, url = articleUrl, imageUrl = imageUrl)
             }
         }
     }
@@ -178,10 +178,41 @@ abstract class Cg51Gallery : KeiSource() {
         return Cg51Parser.parseDetail(document.outerHtml(), url)
     }
 
+    private fun buildHeaders(referer: String): Headers = Headers.Builder()
+        .add("Referer", referer)
+        .add("Origin", baseUrl.trimEnd('/'))
+        .add("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+        .add(
+            "User-Agent",
+            "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
+        )
+        .build()
+
+    private fun sanitizeImageUrl(articleUrl: String, raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val resolved = resolveMediaUrl(articleUrl, raw)
+        if (resolved.isBlank()) return null
+        val lower = resolved.lowercase()
+        if (
+            lower.contains(".m3u8") ||
+            lower.contains(".mp4") ||
+            lower.endsWith(".js") ||
+            lower.endsWith(".css") ||
+            lower.endsWith(".html")
+        ) {
+            return null
+        }
+        return resolved
+    }
+
     private fun resolveMediaUrl(baseUrl: String, raw: String): String {
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return ""
-        val normalized = if (trimmed.startsWith("//")) "https:$trimmed" else trimmed
+        val decoded = raw.trim()
+            .replace("&amp;", "&")
+            .replace("&#038;", "&")
+            .replace("\\/", "/")
+        if (decoded.isEmpty()) return ""
+        val normalized = if (decoded.startsWith("//")) "https:$decoded" else decoded
         return runCatching { URI(baseUrl).resolve(normalized).toString() }.getOrDefault(normalized)
     }
 
