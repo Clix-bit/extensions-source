@@ -1,17 +1,20 @@
+
 package eu.kanade.tachiyomi.extension.zh.caoliugallery
 
+import dev.caoliu.gallery.CaoliuParser
+import eu.kanade.tachiyomi.source.model.FilterList
 import keiyoushi.annotation.Source
 import keiyoushi.network.Fetch
+import keiyoushi.network.get
 import keiyoushi.source.KeiSource
+import keiyoushi.source.model.MangasPage
+import keiyoushi.source.model.Page
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.asJsoup
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import eu.kanade.tachiyomi.source.model.MangasPage
-import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
-import dev.caoliu.gallery.CaoliuParser
 
 @Source
 abstract class CaoliuGallery : KeiSource() {
@@ -29,7 +32,7 @@ abstract class CaoliuGallery : KeiSource() {
         val url = if (page <= 1) {
             boardUrl
         } else {
-            "$boardUrl&search=&page=$page"
+            "$boardUrl&page=$page"
         }
 
         val document = client.get(url, Fetch.DOCUMENT).asJsoup()
@@ -39,7 +42,6 @@ abstract class CaoliuGallery : KeiSource() {
             SManga.create().apply {
                 this.url = topic.url.removePrefix(baseUrl)
                 title = topic.title
-                thumbnail_url = null
             }
         }
 
@@ -49,12 +51,8 @@ abstract class CaoliuGallery : KeiSource() {
     override suspend fun getSearchMangaList(
         page: Int,
         query: String,
-        filters: eu.kanade.tachiyomi.source.model.FilterList,
-    ): MangasPage {
-        // The saved home page's search form is a Google search field.
-        // Do not invent a forum keyword-search endpoint.
-        return MangasPage(emptyList(), false)
-    }
+        filters: FilterList,
+    ): MangasPage = MangasPage(emptyList(), false)
 
     override suspend fun getMangaUpdate(
         manga: SManga,
@@ -62,21 +60,30 @@ abstract class CaoliuGallery : KeiSource() {
         fetchDetails: Boolean,
         fetchChapters: Boolean,
     ): SMangaUpdate {
-        val postUrl = absolute(manga.url)
-        val post = fetchPost(postUrl)
-
-        val updated = manga.copy().apply {
-            title = post.title.ifBlank { manga.title }
-            description = "草榴社区帖子图集。图片按帖子分页顺序排列。"
+        val updated = if (fetchDetails) {
+            val post = fetchPost(absolute(manga.url))
+            SManga.create().apply {
+                url = manga.url
+                title = post.title.ifBlank { manga.title }
+                thumbnailUrl = manga.thumbnailUrl
+                description = "草榴社区帖子图集。图片按帖子分页顺序排列。"
+                initialized = true
+            }
+        } else {
+            manga
         }
 
-        val chapterList = listOf(
-            SChapter.create().apply {
-                url = manga.url
-                name = "图片合集"
-                chapter_number = 1f
-            },
-        )
+        val chapterList = if (fetchChapters) {
+            listOf(
+                SChapter.create().apply {
+                    url = manga.url
+                    name = "图片合集"
+                    chapter_number = 1f
+                },
+            )
+        } else {
+            chapters
+        }
 
         return SMangaUpdate(updated, chapterList)
     }
@@ -89,17 +96,13 @@ abstract class CaoliuGallery : KeiSource() {
 
         val relative = url.encodedPath +
             (url.encodedQuery?.let { "?$it" } ?: "")
-        val manga = SManga.create().apply {
+        val post = fetchPost(url.toString())
+
+        return SManga.create().apply {
             this.url = relative
-            title = ""
+            title = post.title
+            initialized = true
         }
-        val update = getMangaUpdate(
-            manga = manga,
-            chapters = emptyList(),
-            fetchDetails = true,
-            fetchChapters = true,
-        )
-        return update.manga()
     }
 
     override suspend fun getPageList(chapter: SChapter): List<Page> {
@@ -123,9 +126,11 @@ abstract class CaoliuGallery : KeiSource() {
         }
     }
 
-    override fun getMangaUrl(manga: SManga): String = absolute(manga.url)
+    override fun getMangaUrl(manga: SManga): String =
+        absolute(manga.url)
 
-    override fun getChapterUrl(chapter: SChapter): String = absolute(chapter.url)
+    override fun getChapterUrl(chapter: SChapter): String =
+        absolute(chapter.url)
 
     private suspend fun fetchPost(url: String): CaoliuParser.Post {
         val document = client.get(url, Fetch.DOCUMENT).asJsoup()
@@ -133,7 +138,9 @@ abstract class CaoliuGallery : KeiSource() {
     }
 
     private fun absolute(pathOrUrl: String): String =
-        if (pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")) {
+        if (pathOrUrl.startsWith("http://") ||
+            pathOrUrl.startsWith("https://")
+        ) {
             pathOrUrl
         } else {
             baseUrl + pathOrUrl
