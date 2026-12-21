@@ -65,7 +65,8 @@ abstract class CaoliuGallery : KeiSource() {
             SManga.create().apply {
                 url = manga.url
                 title = post.title.ifBlank { manga.title }
-                thumbnailUrl = manga.thumbnailUrl
+                val coverUrl = post.imageUrls.firstOrNull()
+                thumbnailUrl = manga.thumbnailUrl?.takeIf { it.isNotBlank() } ?: coverUrl
                 description = "草榴社区帖子图集。图片按帖子分页顺序排列。"
                 initialized = true
             }
@@ -87,7 +88,7 @@ abstract class CaoliuGallery : KeiSource() {
         return SMangaUpdate(updated, chapterList)
     }
 
-    override suspend fun getMangaByUrl(url: HttpUrl): SManga? {
+        override suspend fun getMangaByUrl(url: HttpUrl): SManga? {
         if (url.host != baseUrl.toHttpUrl().host) return null
         if (!url.encodedPath.contains("/htm_data/") &&
             !url.encodedPath.endsWith("/read.php")
@@ -100,9 +101,11 @@ abstract class CaoliuGallery : KeiSource() {
         return SManga.create().apply {
             this.url = relative
             title = post.title
+            thumbnailUrl = post.imageUrls.firstOrNull()
             initialized = true
         }
     }
+
 
     override suspend fun getPageList(chapter: SChapter): List<Page> {
         val firstUrl = absolute(chapter.url)
