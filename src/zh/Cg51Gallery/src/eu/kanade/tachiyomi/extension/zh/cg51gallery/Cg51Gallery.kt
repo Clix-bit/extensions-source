@@ -1,6 +1,5 @@
 package eu.kanade.tachiyomi.extension.zh.cg51gallery
 
-import dev.cg51.gallery.Cg51Parser
 import eu.kanade.tachiyomi.source.model.FilterList
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -77,8 +76,10 @@ abstract class Cg51Gallery : KeiSource() {
                 url = manga.url
                 title = detail.title.ifBlank { manga.title }
                 thumbnailUrl = manga.thumbnailUrl?.takeIf { it.isNotBlank() } ?: detail.coverUrl
-                genre = detail.tags.joinToString(", ").takeIf { it.isNotBlank() }
-                description = "51吃瓜图文/视频条目。"
+                description = detail.tags.takeIf { it.isNotEmpty() }
+                    ?.joinToString(", ")
+                    ?.let { "标签：$it" }
+                    ?: "51吃瓜图文/视频条目。"
                 initialized = true
             }
         } else {
@@ -120,7 +121,9 @@ abstract class Cg51Gallery : KeiSource() {
             this.url = relative
             title = detail.title
             thumbnailUrl = detail.coverUrl
-            genre = detail.tags.joinToString(", ").takeIf { it.isNotBlank() }
+            description = detail.tags.takeIf { it.isNotEmpty() }
+                ?.joinToString(", ")
+                ?.let { "标签：$it" }
             initialized = true
         }
     }
