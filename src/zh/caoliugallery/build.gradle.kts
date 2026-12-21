@@ -13,6 +13,10 @@ keiyoushi {
     source {
         name = "草榴圖庫"
         lang = "zh"
-        baseUrl = "https://ch.86m8q6.vip"
+        baseUrl {
+            mirrors(
+                "https://ch.86m8q6.vip",
+            )
+        }
     }
 }
