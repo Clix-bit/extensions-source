@@ -25,7 +25,10 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build extension APK
-        run: ./gradlew :src:zh:cg51gallery:assembleDebug
+        run: ./gradlew :src:zh:cg51gallery:
+      - name: Fix Kotlin format
+        run: ./gradlew :src:zh:Cg51Gallery:spotlessKotlin --no-configuration-cache
+assembleDebug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
