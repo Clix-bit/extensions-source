@@ -9,11 +9,11 @@ import keiyoushi.network.Fetch
 import keiyoushi.network.get
 import keiyoushi.source.KeiSource
 import keiyoushi.source.model.MangasPage
-import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.source.model.SMangaUpdate
-import eu.kanade.tachiyomi.utils.asJsoup
+import keiyoushi.source.model.Page
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
+import keiyoushi.source.model.SMangaUpdate
+import keiyoushi.utils.asJsoup
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
@@ -142,7 +142,7 @@ abstract class Cg51Gallery : KeiSource() {
         return SMangaUpdate(updated, chapterList)
     }
 
-    override suspend fun getMangaByUrl(url: HttpUrl): SManga? {
+    protected override suspend fun getMangaByUrl(url: HttpUrl): SManga? {
         if (url.host != baseUrl.toHttpUrl().host) return null
         if (!url.encodedPath.contains("/archives/")) return null
 
@@ -194,7 +194,7 @@ abstract class Cg51Gallery : KeiSource() {
         }
     }
 
-    override fun getImageRequest(page: Page): Request =
+    protected override fun getImageRequest(page: Page): Request =
         super.getImageRequest(page).newBuilder()
             .header("Referer", page.url)
             .build()
