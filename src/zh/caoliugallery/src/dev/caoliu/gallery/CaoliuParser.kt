@@ -1,7 +1,6 @@
 package dev.caoliu.gallery
 
 import org.jsoup.Jsoup
-import org.jsoup.nodes.Document
 import java.net.URI
 
 object CaoliuParser {
@@ -29,15 +28,17 @@ object CaoliuParser {
             row.select("a[href*='htm_data/']").mapNotNull { anchor ->
                 val url = anchor.absUrl("href")
                 val title = anchor.text().trim()
-                if (url.isBlank() || title.isBlank()) null else {
-                    val rowText = row.text()
-                    Topic(
-                        title,
-                        url,
-                        rowText.contains("論壇公告") ||
-                            rowText.contains("置頂") ||
-                            rowText.contains("公告"),
-                    )
+                if (url.isBlank() || title.isBlank()) {
+    null
+} else {
+    val rowText = row.text()
+    Topic(
+        title,
+        url,
+        rowText.contains("論壇公告") ||
+            rowText.contains("置頂") ||
+            rowText.contains("公告"),
+    )
                 }
             }
         }.distinctBy { it.url }
