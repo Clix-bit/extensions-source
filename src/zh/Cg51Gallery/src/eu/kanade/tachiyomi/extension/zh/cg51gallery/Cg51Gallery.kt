@@ -9,13 +9,14 @@ import keiyoushi.network.Fetch
 import keiyoushi.network.get
 import keiyoushi.source.KeiSource
 import keiyoushi.source.model.MangasPage
-import keiyoushi.source.model.Page
-import keiyoushi.source.model.SChapter
-import keiyoushi.source.model.SManga
-import keiyoushi.source.model.SMangaUpdate
-import keiyoushi.utils.asJsoup
+import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.source.model.SChapter
+import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.model.SMangaUpdate
+import eu.kanade.tachiyomi.utils.asJsoup
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Request
 
 @Source
 abstract class Cg51Gallery : KeiSource() {
@@ -182,16 +183,21 @@ abstract class Cg51Gallery : KeiSource() {
 
             val resolvedStream = resolveMediaUrl(articleUrl, streamUrl)
 
-            listOf(Page(0, imageUrl = resolvedStream))
+            listOf(Page(0, articleUrl, resolvedStream))
         } else {
             detail.imageUrls
                 .mapNotNull { sanitizeImageUrl(articleUrl, it) }
                 .distinct()
                 .mapIndexed { index, imageUrl ->
-                    Page(index, imageUrl = imageUrl)
+                    Page(index, articleUrl, imageUrl)
                 }
         }
     }
+
+    override fun getImageRequest(page: Page): Request =
+        super.getImageRequest(page).newBuilder()
+            .header("Referer", page.url)
+            .build()
 
     override fun getMangaUrl(manga: SManga): String =
         absolute(manga.url)
