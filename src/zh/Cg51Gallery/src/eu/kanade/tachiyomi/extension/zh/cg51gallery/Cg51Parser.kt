@@ -162,4 +162,4 @@ object Cg51Parser {
     }
 
     private fun isHttpUrl(value: String): Boolean = value.startsWith("https://") || value.startsWith("http://")
-    }
+}
