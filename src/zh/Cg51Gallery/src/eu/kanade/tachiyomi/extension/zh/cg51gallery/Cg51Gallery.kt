@@ -193,11 +193,20 @@ abstract class Cg51Gallery : KeiSource() {
                 }
         }
     }
-
+    
     protected override fun getImageRequest(page: Page): Request =
-        super.getImageRequest(page).newBuilder()
-            .header("Referer", page.url)
-            .build()
+    super.getImageRequest(page).newBuilder()
+        .header("Referer", "https://51cg1.com/")
+        .header(
+            "User-Agent",
+            "Mozilla/5.0 (Linux; Android 17) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+        )
+        .header(
+            "Accept",
+            "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        )
+        .build()
+
 
     override fun getMangaUrl(manga: SManga): String =
         absolute(manga.url)
