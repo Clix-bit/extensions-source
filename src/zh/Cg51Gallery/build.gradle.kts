@@ -1,13 +1,20 @@
+import io.github.keiyoushi.gradle.api.ContentWarning
+
 plugins {
-    id("com.android.application")
-    id("kotlin-android")
+    alias(kei.plugins.extension)
 }
 
-ext {
-    set("extName", "51吃瓜圖庫")
-    set("extClass", ".Cg51Gallery")
-    set("extVersionCode", 1)
-    set("isNsfw", true)
-}
+keiyoushi {
+    name = "51吃瓜圖庫"
+    versionCode = 1
+    contentWarning = ContentWarning.NSFW
 
-apply(from = "$rootDir/common.gradle")
+    source {
+        baseUrl = "https://51cg1.com"
+        lang = "zh"
+    }
+
+    deeplink {
+        path("/archives/.*")
+    }
+}
