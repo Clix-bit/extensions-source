@@ -25,11 +25,10 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build extension APK
-        run: ./gradlew :extensions:zh:cg51gallery:assembleDebug
+        run: ./gradlew :src:zh:cg51gallery:assembleDebug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: cg51gallery-debug-apk
-          path: extensions/zh/cg51gallery/build/outputs/apk/debug/*.apk
-
+          path: src/zh/cg51gallery/build/outputs/apk/debug/*.apk
