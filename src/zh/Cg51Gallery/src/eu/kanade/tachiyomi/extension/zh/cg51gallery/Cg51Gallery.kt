@@ -21,10 +21,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 @Source
 abstract class Cg51Gallery : KeiSource() {
 
-    override val headers: Headers by lazy {
-        buildHeaders(referer = "$baseUrl/")
-    }
-
     override suspend fun getPopularMangaList(page: Int): MangasPage =
         fetchList(page)
 
@@ -89,7 +85,7 @@ abstract class Cg51Gallery : KeiSource() {
                     ?.let { "标签：$it" }
                 val videoLine = detail.videoUrls.takeIf { it.isNotEmpty() }
                     ?.mapIndexed { i, stream ->
-                        "HLS ${i + 1}: ${resolveMediaUrl(articleUrl, stream)}"
+                        "HLS ${i + 1}:${resolveMediaUrl(articleUrl, stream)}"
                     }
                     ?.joinToString("\n")
                 description = listOfNotNull(tagLine, videoLine)
@@ -144,87 +140,4 @@ abstract class Cg51Gallery : KeiSource() {
         }
     }
 
-    override suspend fun getPageList(chapter: SChapter): List<Page> {
-        val rawUrl = chapter.url
-        val videoIndex = rawUrl.substringAfter("#video=", missingDelimiterValue = "")
-            .toIntOrNull()
-        val cleanUrl = rawUrl.substringBefore("#video=")
-        val articleUrl = absolute(cleanUrl)
-        val detail = fetchDetail(articleUrl)
-
-        return if (videoIndex != null) {
-            val streamUrl = detail.videoUrls.getOrNull(videoIndex) ?: return emptyList()
-            val resolvedStream = resolveMediaUrl(articleUrl, streamUrl)
-            listOf(Page(0, url = articleUrl, imageUrl = resolvedStream))
-        } else {
-            val images = detail.imageUrls
-                .mapNotNull { rawImage -> sanitizeImageUrl(articleUrl, rawImage) }
-                .distinct()
-
-            images.mapIndexed { index, imageUrl ->
-                Page(index, url = articleUrl, imageUrl = imageUrl)
-            }
-        }
-    }
-
-    override fun getMangaUrl(manga: SManga): String =
-        absolute(manga.url)
-
-    override fun getChapterUrl(chapter: SChapter): String =
-        absolute(chapter.url.substringBefore("#video="))
-
-    private suspend fun fetchDetail(url: String): Cg51Parser.ArticleDetail {
-        val document = client.get(url, Fetch.DOCUMENT).asJsoup()
-        return Cg51Parser.parseDetail(document.outerHtml(), url)
-    }
-
-    private fun buildHeaders(referer: String): Headers = Headers.Builder()
-        .add("Referer", referer)
-        .add("Origin", baseUrl.trimEnd('/'))
-        .add("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
-        .add(
-            "User-Agent",
-            "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
-        )
-        .build()
-
-    private fun sanitizeImageUrl(articleUrl: String, raw: String?): String? {
-        if (raw.isNullOrBlank()) return null
-        val resolved = resolveMediaUrl(articleUrl, raw)
-        if (resolved.isBlank()) return null
-        val lower = resolved.lowercase()
-        if (
-            lower.contains(".m3u8") ||
-            lower.contains(".mp4") ||
-            lower.endsWith(".js") ||
-            lower.endsWith(".css") ||
-            lower.endsWith(".html")
-        ) {
-            return null
-        }
-        return resolved
-    }
-
-    private fun resolveMediaUrl(baseUrl: String, raw: String): String {
-        val decoded = raw.trim()
-            .replace("&amp;", "&")
-            .replace("&#038;", "&")
-            .replace("\\/", "/")
-        if (decoded.isEmpty()) return ""
-        val normalized = if (decoded.startsWith("//")) "https:$decoded" else decoded
-        return runCatching { URI(baseUrl).resolve(normalized).toString() }.getOrDefault(normalized)
-    }
-
-    private fun toRelativeUrl(fullUrl: String): String = runCatching {
-        val u = fullUrl.toHttpUrl()
-        u.encodedPath + (u.encodedQuery?.let { "?$it" } ?: "")
-    }.getOrElse { fullUrl.removePrefix(baseUrl) }
-
-    private fun absolute(pathOrUrl: String): String =
-        if (pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")) {
-            pathOrUrl
-        } else {
-            baseUrl.trimEnd('/') + if (pathOrUrl.startsWith("/")) pathOrUrl else "/$pathOrUrl"
-        }
-}
+    override suspend fun getPageList(chapter: SChapter
