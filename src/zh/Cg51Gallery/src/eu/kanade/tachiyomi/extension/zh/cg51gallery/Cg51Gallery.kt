@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.extension.zh.cg51gallery
 
+import dev.cg51.gallery.Cg51Parser
 import eu.kanade.tachiyomi.source.model.FilterList
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -19,9 +20,11 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 @Source
 abstract class Cg51Gallery : KeiSource() {
 
-    override suspend fun getPopularMangaList(page: Int): MangasPage = fetchList(page)
+    override suspend fun getPopularMangaList(page: Int): MangasPage =
+        fetchList(page)
 
-    override suspend fun getLatestMangaList(page: Int): MangasPage = fetchList(page)
+    override suspend fun getLatestMangaList(page: Int): MangasPage =
+        fetchList(page)
 
     override suspend fun getSearchMangaList(
         page: Int,
@@ -44,12 +47,12 @@ abstract class Cg51Gallery : KeiSource() {
     }
 
     private suspend fun fetchUrlList(url: String): MangasPage {
-        val html = client.get(url, Fetch.DOCUMENT).asJsoup().outerHtml()
-        val parsed = Cg51Parser.parseList(html, url)
+        val document = client.get(url, Fetch.DOCUMENT).asJsoup()
+        val parsed = Cg51Parser.parseList(document.outerHtml(), url)
 
         val mangas = parsed.items.map { item ->
             SManga.create().apply {
-                this.url = toRelativeUrl(item.url)
+                this.url = item.url.removePrefix(baseUrl)
                 title = item.title
                 thumbnailUrl = item.coverUrl
             }
@@ -75,6 +78,7 @@ abstract class Cg51Gallery : KeiSource() {
                 title = detail.title.ifBlank { manga.title }
                 thumbnailUrl = manga.thumbnailUrl?.takeIf { it.isNotBlank() } ?: detail.coverUrl
                 genre = detail.tags.joinToString(", ").takeIf { it.isNotBlank() }
+                description = "51吃瓜图文/视频条目。"
                 initialized = true
             }
         } else {
@@ -101,6 +105,7 @@ abstract class Cg51Gallery : KeiSource() {
         } else {
             chapters
         }
+
         return SMangaUpdate(updated, chapterList)
     }
 
@@ -137,19 +142,21 @@ abstract class Cg51Gallery : KeiSource() {
         }
     }
 
+    override fun getMangaUrl(manga: SManga): String =
+        absolute(manga.url)
+
+    override fun getChapterUrl(chapter: SChapter): String =
+        absolute(chapter.url)
+
     private suspend fun fetchDetail(url: String): Cg51Parser.ArticleDetail {
-        val html = client.get(url, Fetch.DOCUMENT).asJsoup().outerHtml()
-        return Cg51Parser.parseDetail(html, url)
+        val document = client.get(url, Fetch.DOCUMENT).asJsoup()
+        return Cg51Parser.parseDetail(document.outerHtml(), url)
     }
 
-    private fun toRelativeUrl(fullUrl: String): String = runCatching {
-        val u = fullUrl.toHttpUrl()
-        u.encodedPath + (u.encodedQuery?.let { "?$it" } ?: "")
-    }.getOrElse { fullUrl.removePrefix(baseUrl) }
-
-    private fun absolute(pathOrUrl: String): String = when {
-        pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://") -> pathOrUrl
-        pathOrUrl.startsWith("/") -> baseUrl.trimEnd('/') + pathOrUrl
-        else -> baseUrl.trimEnd('/') + "/" + pathOrUrl
-    }
+    private fun absolute(pathOrUrl: String): String =
+        if (pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")) {
+            pathOrUrl
+        } else {
+            baseUrl + pathOrUrl
+        }
 }
