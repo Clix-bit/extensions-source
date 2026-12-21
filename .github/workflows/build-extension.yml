@@ -5,7 +5,7 @@ on:
   push:
     branches: [ main ]
     paths:
-      - 'src/zh/cg51gallery/**'
+      - 'src/zh/Cg51Gallery/**'
       - '.github/workflows/build-extension.yml'
 
 jobs:
@@ -21,17 +21,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build extension APK
-        run: ./gradlew :src:zh:cg51gallery:
       - name: Fix Kotlin format
-        run: ./gradlew :src:zh:Cg51Gallery:spotlessKotlin --no-configuration-cache
-assembleDebug
+        run: ./gradlew :src:zh:Cg51Gallery:spotlessApply --no-configuration-cache
+
+      - name: Build extension APK
+        run: ./gradlew :src:zh:Cg51Gallery:assembleDebug --no-configuration-cache
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: cg51gallery-debug-apk
-          path: src/zh/cg51gallery/build/outputs/apk/debug/*.apk
+          path: src/zh/Cg51Gallery/build/outputs/apk/debug/*.apk
