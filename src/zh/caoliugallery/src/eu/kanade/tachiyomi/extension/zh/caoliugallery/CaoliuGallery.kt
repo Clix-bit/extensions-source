@@ -78,7 +78,6 @@ abstract class CaoliuGallery : KeiSource() {
                 SChapter.create().apply {
                     url = manga.url
                     name = "图片合集"
-                    chapter_number = 1f
                 },
             )
         } else {
